@@ -1,0 +1,16 @@
+# CLI tools managed by Homebrew. Install/update everything with:
+#   brew bundle --file=~/bashrc/install/Brewfile
+# Optional extras live in Brewfile.media; install-brew.sh asks about them.
+# GUI apps, docker, and system packages stay on apt/flatpak (casks are macOS-only).
+
+brew "bat"
+brew "fastfetch"
+brew "fd"
+brew "fzf"
+brew "gh"
+brew "git-delta"
+brew "htop"
+brew "jq"
+brew "lazygit"
+brew "ripgrep"
+brew "shellcheck"

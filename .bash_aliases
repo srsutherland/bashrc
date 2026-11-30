@@ -1,6 +1,38 @@
 #!/bin/bash
 # ~/.bash_aliases : sourced by ~/.bashrc
 
+# Homebrew (Linux default prefix, then Apple Silicon / Intel macOS)
+for _brew in /home/linuxbrew/.linuxbrew/bin/brew /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [ -x "$_brew" ]; then
+        eval "$("$_brew" shellenv)"
+        break
+    fi
+done
+unset _brew
+
+# Debian's apt package names fd "fdfind"; brew's is "fd"
+if ! type -P fd &> /dev/null && type -P fdfind &> /dev/null; then
+    alias fd='fdfind'
+fi
+
+# fzf key bindings (Ctrl-R history, Ctrl-T files, Alt-C cd) and ** completion
+if command -v fzf &> /dev/null; then
+    eval "$(fzf --bash 2> /dev/null)"
+
+    # Use fd for file/dir lists: includes dotfiles, skips .git and .gitignore'd files
+    if type -P fd &> /dev/null; then _fzf_fd=fd
+    elif type -P fdfind &> /dev/null; then _fzf_fd=fdfind
+    fi
+    if [ -n "$_fzf_fd" ]; then
+        export FZF_DEFAULT_COMMAND="$_fzf_fd --type f --hidden --exclude .git"
+        export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+        export FZF_ALT_C_COMMAND="$_fzf_fd --type d --hidden --exclude .git"
+        # ** completion
+        _fzf_compgen_path() { "$_fzf_fd" --hidden --exclude .git . "$1"; }
+        _fzf_compgen_dir()  { "$_fzf_fd" --type d --hidden --exclude .git . "$1"; }
+    fi
+fi
+
 alias ls='ls --color=auto'
 alias l='ls -CF --color=auto'
 alias la='ls -A --color=auto'
@@ -50,6 +82,9 @@ else
     alias install='sudo apt install' #Shadows built-in "install"
     alias ai='sudo apt install'
 fi
+if command -v brew &> /dev/null; then
+    alias upgrade="${BASH_ALIASES[upgrade]}; brew upgrade"
+fi
 
 alias version="lsb_release -a || cat /etc/os-release || hostnamectl"
 alias -- --version="lsb_release -a || cat /etc/os-release || hostnamectl"
@@ -87,7 +122,7 @@ alias ?='echo returned $?'
 alias +x='chmod +x'
 
 alias ffmpeg="ffmpeg -hide_banner"
-alias ytdl="youtube-dl -4"
+alias ytdl="yt-dlp -4"
 
 # aliases local to only this machine (untracked)
 if [ -f ~/.local_aliases ]; then

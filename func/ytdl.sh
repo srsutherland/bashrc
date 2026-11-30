@@ -24,8 +24,8 @@ function loopdl() {
             eval cd "$cur_dir"
             echo -e "\033[1;36mcd ${cur_dir}\033[0m"
         fi
-        echo -e "\033[1;33m$(youtube-dl -4 --get-title --no-playlist "$url")\033[0m"
-        youtube-dl -4 --no-playlist "$url"
+        echo -e "\033[1;33m$(yt-dlp -4 --get-title --no-playlist "$url")\033[0m"
+        yt-dlp -4 --no-playlist "$url"
         echo -en "\033[1;35mytdl: \033[0m"
     done
 }

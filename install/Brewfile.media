@@ -1,0 +1,6 @@
+# Optional media tools (~85 MB download; ffmpeg brings ~40 libraries).
+#   brew bundle --file=~/bashrc/install/Brewfile.media
+# Machines that already have ffmpeg from apt can skip this.
+
+brew "ffmpeg"
+brew "yt-dlp"
