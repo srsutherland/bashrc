@@ -39,7 +39,7 @@ function ytclip() {
 
     local IFS0="$IFS"
     echo -e "\033[1;36mRequesting video and audio streams for ${yturl}\033[0m"
-    IFS=$'\n' read -r -d '' vURL aURL filename <<< $(ytdl -4 --get-url --get-filename -o "%(title)s-%(id)s-clip" $yturl)
+    IFS=$'\n' read -r -d '' vURL aURL filename <<< $(yt-dlp -4 --get-url --get-filename -o "%(title)s-%(id)s-clip" $yturl)
     IFS="$IFS0"
 
     if [[ $vURL != http* ]] ; then
