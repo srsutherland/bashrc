@@ -1,2 +1,4 @@
 # Ignore local configuration files
 *.local
+# Machine-only shell settings, e.g. config/bash/15-env-local.sh
+*-local.sh

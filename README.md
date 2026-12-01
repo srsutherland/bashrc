@@ -1,14 +1,9 @@
 # bashrc
-basrc, vimrc, and other config files
+bashrc, vimrc, and other config files
 
-Clone and symlink:
+Clone and set up (asks before installing anything; safe to re-run):
 
-    git clone https://github.com/srsutherland/bashrc.git && ./bashrc/link_rc_files.sh
+    git clone https://github.com/srsutherland/bashrc.git && ./bashrc/bootstrap.sh
 
-Set up new home env and append:
-
-    curl https://raw.githubusercontent.com/srsutherland/bashrc/master/srsrc.sh | sh
-
-Just update `.bash_aliases`
-
-    curl https://raw.githubusercontent.com/srsutherland/bashrc/master/.bash_aliases > ~/.bash_aliases
+Bash settings live in `config/bash/`, linked to `~/.config/bash/`. `~/.bashrc` loads its `*.sh` files in order.
+For settings only one machine should have, add an untracked `*-local.sh` file there, e.g. `15-env-local.sh`.

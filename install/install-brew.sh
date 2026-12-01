@@ -1,6 +1,6 @@
 #!/bin/bash
 # Install Homebrew on Debian/Ubuntu, then everything in the repo's Brewfile.
-# .bash_aliases loads brew's environment in new shells, so don't add the
+# ~/.config/bash/10-env.sh loads brew's environment in new shells, so don't add the
 # lines the Homebrew installer suggests for ~/.bashrc.
 set -euo pipefail
 
