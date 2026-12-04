@@ -111,7 +111,38 @@ if (-not $__IsAllUsersProfile) {
 # Prompt
 #   [HH:mm:ss]  user@HOST ~\path (branch) [failed] [3.2s]
 #   >                                   ('#' when elevated)
+#
+# Customize via $PromptOpts, e.g.:
+#   $PromptOpts.ShowTime  = $false
+#   $PromptOpts.PathColor = 'Blue'
+#   $PromptOpts                          -> show current settings
+#   $PromptOpts = [PromptOpts]::new()    -> reset to defaults
 # ---------------------------------------------------------------------------
+
+class PromptOpts {
+    [bool]   $ShowTime       = $true
+    [string] $TimeFormat     = 'HH:mm:ss'
+    [bool]   $ShowUser       = $true
+    [bool]   $ShowGitBranch  = $true
+    [bool]   $ShowStatus     = $true    # [failed] / [failed, exit N]
+    [bool]   $ShowDuration   = $true
+    [double] $MinDurationSec = 2        # only show duration at/above this
+    [bool]   $SetWindowTitle = $true
+
+    [ConsoleColor] $TimeColor     = 'DarkGray'
+    [ConsoleColor] $UserColor     = 'Cyan'
+    [ConsoleColor] $AdminColor    = 'Red'
+    [ConsoleColor] $PathColor     = 'Green'
+    [ConsoleColor] $BranchColor   = 'Magenta'
+    [ConsoleColor] $ErrorColor    = 'Red'
+    [ConsoleColor] $DurationColor = 'Yellow'
+}
+
+$global:PromptOpts = [PromptOpts]::new()
+# When deployed, disable git branches in elevated prompts by default
+if ($__IsAllUsersProfile -and $__IsAdmin) {
+    $global:PromptOpts.ShowGitBranch = $false
+}
 
 function Write-PromptText {
     param(
@@ -169,44 +200,60 @@ function prompt {
     $isNew = $h -and $h.Id -ne $global:__LastHistId
     if ($isNew) { $global:__LastHistId = $h.Id }
 
+    $o    = $global:PromptOpts
+    $time = Get-Date -Format $o.TimeFormat
     $who  = "$env:USERNAME@$env:COMPUTERNAME"
     $path = Format-SafeCtrlChars (Get-PromptPath)
 
-    Write-PromptText "[$(Get-Date -Format 'HH:mm:ss')] " -color DarkGray
-    $whoColor = if ($__IsAdmin) { 'Red' } else { 'Cyan' }
-    Write-PromptText "$who " -color $whoColor
-    Write-PromptText $path -color Green
+    if ($o.ShowTime) {
+        Write-PromptText "[$time] " -color $o.TimeColor
+    }
+    if ($o.ShowUser) {
+        $whoColor = if ($__IsAdmin) { $o.AdminColor } else { $o.UserColor }
+        Write-PromptText "$who " -color $whoColor
+    }
+    Write-PromptText $path -color $o.PathColor
 
-    $br = Get-GitBranch
-    if ($br) { 
-        $br = Format-SafeCtrlChars $br
-        Write-PromptText " ($br)" -color Magenta
+    if ($o.ShowGitBranch) {
+        $br = Get-GitBranch
+        if ($br) {
+            $br = Format-SafeCtrlChars $br
+            Write-PromptText " ($br)" -color $o.BranchColor
+        }
     }
 
     if ($isNew) {
-        if (-not $ok) {
+        if ($o.ShowStatus -and -not $ok) {
             # Exit code shown only if nonzero; it may be from an earlier native command
             $msg = if ($code) { "failed, exit $code" } else { 'failed' }
-            Write-PromptText " [$msg]" -color Red
+            Write-PromptText " [$msg]" -color $o.ErrorColor
         }
-        $sec = ($h.EndExecutionTime - $h.StartExecutionTime).TotalSeconds
-        if ($sec -ge 2) { Write-PromptText (' [{0:N1}s]' -f $sec) -color Yellow }
+        if ($o.ShowDuration) {
+            $sec = ($h.EndExecutionTime - $h.StartExecutionTime).TotalSeconds
+            if ($sec -ge $o.MinDurationSec) {
+                Write-PromptText (' [{0:N1}s]' -f $sec) -color $o.DurationColor
+            }
+        }
     }
     Write-Host '' # End of line 1
 
-    $date = Get-Date -Format 'MM/dd HH:mm:ss'
-    try {
-        if ($__IsAdmin) { 
-            $Host.UI.RawUI.WindowTitle = "ADMIN: $path [$date]" 
-        } else { 
-            $Host.UI.RawUI.WindowTitle = "$path [$date]" 
+    if ($o.SetWindowTitle) {
+        $date = Get-Date -Format 'MM/dd HH:mm:ss'
+        try {
+            if ($__IsAdmin) {
+                $Host.UI.RawUI.WindowTitle = "ADMIN: $path [$date]"
+            } else {
+                $Host.UI.RawUI.WindowTitle = "$path [$date]"
+            }
+        } catch { # Guard for non-standard console hosts
+            $o.SetWindowTitle = $false
         }
-    } catch { } # Guard for non-standard console hosts
+    }
 
     $global:LASTEXITCODE = $code
 
     ('>' * $NestedPromptLevel) + $(if ($__IsAdmin) { '# ' } else { '> ' })
 }
 
-# Clean up IsAllUsersProfile variable
+# Clean up temporary variables
 Remove-Variable -Name __IsAllUsersProfile -ErrorAction SilentlyContinue
