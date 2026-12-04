@@ -1,6 +1,8 @@
 # profile.ps1 -- Windows PowerShell 5.1 and PowerShell 7
 # Keep this file ASCII-only: 5.1 reads BOM-less files as ANSI.
 
+$__IsAllUsersProfile = $PSCommandPath -like "$PSHOME\*"
+
 # ---------------------------------------------------------------------------
 # Elevation check
 # ---------------------------------------------------------------------------
@@ -12,18 +14,29 @@ try {
 } catch { }
 
 # ---------------------------------------------------------------------------
+# Interactive terminal check
+# ---------------------------------------------------------------------------
+$global:__IsInteractive = (
+    $Host.Name -eq 'ConsoleHost' -and 
+    [Environment]::UserInteractive -and
+    -not ([Environment]::GetCommandLineArgs() -match '^-noni')
+)
+
+# ---------------------------------------------------------------------------
 # Line editing (PSReadLine, console host only)
 # ---------------------------------------------------------------------------
-if ($Host.Name -eq 'ConsoleHost') {
+if ($__IsInteractive) {
     Import-Module PSReadLine -ErrorAction SilentlyContinue
     $__psrl = Get-Module PSReadLine
 }
 if ($__psrl) {
-    Set-PSReadLineKeyHandler -Key Tab       -Function MenuComplete
-    # Up/Down search history for lines starting with what's already typed
-    Set-PSReadLineKeyHandler -Key UpArrow   -Function HistorySearchBackward
-    Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
-    Set-PSReadLineOption -HistorySearchCursorMovesToEnd
+    if (-not $__IsAllUsersProfile) {
+        Set-PSReadLineKeyHandler -Key Tab       -Function MenuComplete
+        # Up/Down search history for lines starting with what's already typed
+        Set-PSReadLineKeyHandler -Key UpArrow   -Function HistorySearchBackward
+        Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
+        Set-PSReadLineOption -HistorySearchCursorMovesToEnd
+    }
     # Prompt below is two lines; lets PSReadLine redraw it correctly
     Set-PSReadLineOption -ExtraPromptLineCount 1
     # Part of the prompt PSReadLine turns red on a syntax error
@@ -58,42 +71,45 @@ function cdd {
 # ---------------------------------------------------------------------------
 # Hashes
 # ---------------------------------------------------------------------------
-function md5    { Get-FileHash -Algorithm MD5    @args }
+function md5    { Get-FileHash -Algorithm MD5    @args } # Throws if FIPS
 function sha1   { Get-FileHash -Algorithm SHA1   @args }
 function sha256 { Get-FileHash -Algorithm SHA256 @args }
 
 # ---------------------------------------------------------------------------
-# Elevation (skipped entirely when the built-in sudo.exe is installed)
+# Elevation
 #   admin            -> new elevated shell in the current folder
 #   admin <command>  -> run <command> elevated; window stays open
 # Uses the same shell that's running (powershell.exe or pwsh.exe).
 # Args containing spaces are single-quoted; avoid double quotes in <command>.
 # ---------------------------------------------------------------------------
-$__builtinSudo = Get-Command sudo.exe -CommandType Application -ErrorAction SilentlyContinue
-if (-not $__builtinSudo) {
-    function global:admin {
-        $exe = (Get-Process -Id $PID).Path
-        $cmd = ''
-        if ($PWD.Provider.Name -eq 'FileSystem') {
-            $cmd = "Set-Location -LiteralPath '$($PWD.ProviderPath -replace "'", "''")'; "
-        }
-        if ($args.Count -gt 0) {
-            $cmd += ($args | ForEach-Object {
-                $a = "$_"
-                if ($a -match '\s') { "'" + ($a -replace "'", "''") + "'" } else { $a }
-            }) -join ' '
-        }
-        $argList = @('-NoExit')
-        if ($cmd) { $argList += '-Command', $cmd }
-        Start-Process $exe -Verb RunAs -ArgumentList $argList
+function global:admin {
+    $exe = (Get-Process -Id $PID).Path
+    $cmd = ''
+    if ($PWD.Provider.Name -eq 'FileSystem') {
+        $cmd = "Set-Location -LiteralPath '$($PWD.ProviderPath -replace "'", "''")'; "
     }
-    Set-Alias -Name su   -Value admin -Scope Global
-    Set-Alias -Name sudo -Value admin -Scope Global
+    if ($args.Count -gt 0) {
+        $cmd += ($args | ForEach-Object {
+            $a = "$_"
+            if ($a -match '\s') { "'" + ($a -replace "'", "''") + "'" } else { $a }
+        }) -join ' '
+    }
+    $argList = @('-NoExit')
+    if ($cmd) { $argList += '-Command', $cmd }
+    Start-Process $exe -Verb RunAs -ArgumentList $argList
+}
+
+if (-not $__IsAllUsersProfile) {
+    $__builtinSudo = Get-Command sudo.exe -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $__builtinSudo) {
+        Set-Alias -Name su   -Value admin -Scope Global
+        Set-Alias -Name sudo -Value admin -Scope Global
+    }
 }
 
 # ---------------------------------------------------------------------------
 # Prompt
-#   [HH:mm:ss]  ADMIN  DOMAIN\user@HOST ~\path (branch) [failed] [3.2s]
+#   [HH:mm:ss]  user@HOST ~\path (branch) [failed] [3.2s]
 #   >                                   ('#' when elevated)
 # ---------------------------------------------------------------------------
 
@@ -164,7 +180,7 @@ function prompt {
     $br = Get-GitBranch
     if ($br) { 
         $br = Format-SafeCtrlChars $br
-        Write-PromptText " $br" -color Magenta
+        Write-PromptText " ($br)" -color Magenta
     }
 
     if ($isNew) {
@@ -179,12 +195,18 @@ function prompt {
     Write-Host '' # End of line 1
 
     $date = Get-Date -Format 'MM/dd HH:mm:ss'
-    if ($__IsAdmin) { 
-        $Host.UI.RawUI.WindowTitle = "ADMIN: $path [$date]" 
-    } else { 
-        $Host.UI.RawUI.WindowTitle = "$path [$date]" 
-    }
+    try {
+        if ($__IsAdmin) { 
+            $Host.UI.RawUI.WindowTitle = "ADMIN: $path [$date]" 
+        } else { 
+            $Host.UI.RawUI.WindowTitle = "$path [$date]" 
+        }
+    } catch { } # Guard for non-standard console hosts
+
     $global:LASTEXITCODE = $code
 
     ('>' * $NestedPromptLevel) + $(if ($__IsAdmin) { '# ' } else { '> ' })
 }
+
+# Clean up IsAllUsersProfile variable
+Remove-Variable -Name __IsAllUsersProfile -ErrorAction SilentlyContinue
