@@ -24,7 +24,7 @@ function Get-SoftwareVersion {
     $out = foreach ($r in $roots) {
         if (-not (Test-Path $r.Key)) { continue }
         Get-ItemProperty "$($r.Key)\*" -ea 0 |
-          Where-Object { $_.DisplayName -like $Name } |
+          Where-Object { $_.DisplayName -and $_.DisplayName -like $Name } |
           ForEach-Object {
             [pscustomobject]@{
                 Name            = $_.DisplayName
@@ -68,7 +68,8 @@ function Get-MsiInfo {
     }
     process {
         foreach ($p in $Path) {
-            $f = (Resolve-Path -LiteralPath $p -ErrorAction Stop).ProviderPath
+            $f = (Resolve-Path -LiteralPath $p -ErrorAction SilentlyContinue).ProviderPath
+            if (-not $f) { Write-Error "Not found: $p"; continue }
             $ext = [IO.Path]::GetExtension($f).ToLower()
             $si = $db = $v = $null
             try {
@@ -92,9 +93,9 @@ function Get-MsiInfo {
                     $db = $wi.OpenDatabase($f, 32)          # 32 = open as patch file, read-only
                     if ($db.TablePersistent('MsiPatchMetadata') -eq 1) {
                         $v = $db.OpenView('SELECT `Property`,`Value` FROM `MsiPatchMetadata`')
-                        $v.Execute()
+                        [void]$v.Execute()
                         while ($r = $v.Fetch()) { $meta[$r.StringData(1)] = $r.StringData(2) }
-                        $v.Close()
+                        [void]$v.Close()
                     }
                     # Revision Number = patch code, then codes of patches this one obsoletes
                     $codes = [regex]::Matches($si.Property(9), '\{[0-9A-F-]{36}\}', 'IgnoreCase') | ForEach-Object Value
@@ -118,9 +119,9 @@ function Get-MsiInfo {
                     $prop = @{}
                     $db = $wi.OpenDatabase($f, 0)           # 0 = read-only
                     $v = $db.OpenView('SELECT `Property`,`Value` FROM `Property`')
-                    $v.Execute()
+                    [void]$v.Execute()
                     while ($r = $v.Fetch()) { $prop[$r.StringData(1)] = $r.StringData(2) }
-                    $v.Close()
+                    [void]$v.Close()
                     $tpl = $si.Property(7) -split ';', 2    # "x64;1033,1036" ; blank platform = x86
 
                     [pscustomobject]@{
