@@ -1,17 +1,21 @@
 # profile.ps1 -- Windows PowerShell 5.1 and PowerShell 7
 # Keep this file ASCII-only: 5.1 reads BOM-less files as ANSI.
 
+# Must come before any other statement in the file
+using namespace System.Security.Principal
+
 $__IsAllUsersProfile = $PSCommandPath -like "$PSHOME\*"
 
 # ---------------------------------------------------------------------------
 # Elevation check
 # ---------------------------------------------------------------------------
-$global:__IsAdmin = $false
-try {
-    $__id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $global:__IsAdmin = (New-Object Security.Principal.WindowsPrincipal $__id).IsInRole(
-        [Security.Principal.WindowsBuiltInRole]::Administrator)
-} catch { }
+function Test-Elevated {
+    try {
+        $id = [WindowsIdentity]::GetCurrent()
+        [WindowsPrincipal]::new($id).IsInRole([WindowsBuiltInRole]::Administrator)
+    } catch { $false }
+}
+$global:__IsAdmin = Test-Elevated
 
 # ---------------------------------------------------------------------------
 # Interactive terminal check
@@ -421,5 +425,14 @@ function prompt {
     ('>' * $NestedPromptLevel) + $(if ($__IsAdmin) { '# ' } else { '> ' })
 }
 
+# ---------------------------------------------------------------------------
+# Aliases: aliases.ps1 next to this file, if present.
+# Must be dot-sourced (not run with &) so its definitions land in this scope.
+# ---------------------------------------------------------------------------
+$__aliases = Join-Path $PSScriptRoot 'aliases.ps1'
+if (Test-Path -LiteralPath $__aliases) {
+    try { . $__aliases } catch { Write-Warning "aliases.ps1: $_" }
+}
+
 # Clean up temporary variables
-Remove-Variable -Name __IsAllUsersProfile -ErrorAction SilentlyContinue
+Remove-Variable -Name __IsAllUsersProfile, __aliases -ErrorAction SilentlyContinue
