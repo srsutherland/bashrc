@@ -47,6 +47,18 @@ lsmap() {
   done
 }
 
+# Tree with file counts
+dtree() {
+  local a pargs=() color=() y= r=
+  for a; do [[ $a == -C || $a == -n ]] || pargs+=("$a"); done
+  if [[ -t 1 || " $* " == *" -C "* ]] && [[ " $* " != *" -n "* ]]; then
+    color=(-C); y=$'\e[33m'; r=$'\e[0m'
+  fi
+  paste -d' ' <(tree -dN --noreport "${color[@]}" "$@") \
+    <(tree -dfiN --noreport -n "${pargs[@]}" | while IFS= read -r p; do
+        printf '(%s%d%s)\n' "$y" "$(find "$p" -maxdepth 1 -type f | wc -l)" "$r"; done)
+}
+
 # Everything in the repo's func/ folder
 for _f in "$DOTFILES"/func/*.sh; do
     [ -r "$_f" ] && . "$_f"
