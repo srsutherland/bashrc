@@ -4,12 +4,49 @@
 # The failure and duration parts appear once per command, not on an empty Enter.
 # The window title shows "~/path [MM/DD HH:MM:SS]" ("ADMIN: ..." as root).
 
-# Colors used inside variables need \001..\002 around them (\[ \] only works in PS1 itself)
-_P_RED=$'\001\e[91m\002'
-_P_YELLOW=$'\001\e[93m\002'
+# Commands that take at least this long show their duration
+_P_SLOW_MS=2000
 
-# Current git branch, read straight from .git/HEAD (no git process), into _p_branch
-_prompt_git_branch() {
+# ── Colors ────────────────────────────────────────────────────────────────────
+# _p_color <name> [SGR codes]: store a color escape in variable <name>.
+# Each color resets first, so bold doesn't carry over into the next part.
+# \001..\002 mark it as taking no space on screen; unlike \[ \], they also work
+# inside variables that PS1 expands.
+_p_color() { printf -v "$1" '\001\e[0%sm\002' "${2:+;$2}"; }
+
+_p_color _P_RESET
+_p_color _P_GRAY     90
+_p_color _P_PURPLE   '1;38;5;99'  # bold #63F, from the old .psrc
+_p_color _P_MINT     '1;38;5;85'  # bold #3F9, from the old .psrc
+_p_color _P_MAGENTA  95
+_p_color _P_RED      91
+_p_color _P_BOLD_RED '1;91'
+_p_color _P_YELLOW   93
+_P_NONE=''  # no color: for parts that set their own color, or none
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+# _p_no_ctrl <name> <text>: store <text> in <name> with control characters
+# replaced, so a crafted folder or branch name can't inject terminal escapes
+_p_no_ctrl() { printf -v "$1" '%s' "${2//[[:cntrl:]]/?}"; }
+
+# Format milliseconds as seconds with one decimal: 3240 -> 3.2s
+_ms_as_s() { printf '%d.%ds' $(( $1 / 1000 )) $(( $1 % 1000 / 100 )); }
+
+# Current time in milliseconds (EPOCHREALTIME is seconds.microseconds)
+_p_now_ms() { _p_now=$(( ${EPOCHREALTIME//[!0-9]/} / 1000 )); }
+
+# ── Prompt parts (each sets one _p_ variable) ─────────────────────────────────
+# _p_path: working folder, with ~ for home
+_prompt_set_path() {
+    local p=$PWD
+    if [[ $p == "$HOME" || $p == "$HOME"/* ]]; then
+        p="~${p#"$HOME"}"
+    fi
+    _p_no_ctrl _p_path "$p"
+}
+
+# _p_branch: current git branch, read straight from .git/HEAD (no git process)
+_prompt_set_branch() {
     _p_branch=
     local d=$PWD head ref
     while :; do
@@ -28,66 +65,90 @@ _prompt_git_branch() {
         d=${d%/*}
     done
     [[ -r $head ]] || return
+
     read -r ref < "$head"
     if [[ $ref == "ref: refs/heads/"* ]]; then
-        _p_branch=${ref#ref: refs/heads/}
-    elif (( ${#ref} >= 7 )); then  # detached HEAD
-        _p_branch=${ref:0:7}
+        _p_no_ctrl _p_branch "${ref#ref: refs/heads/}"
+    elif (( ${#ref} >= 7 )); then
+        _p_branch=${ref:0:7}  # detached HEAD: short commit hash
     fi
+}
+
+# _p_status: " [failed, exit N]" and " [3.2s]" for the command that just ran.
+# _p_t0 is set by PS0 (below) only when a command runs, so an empty Enter or
+# Ctrl-C at the prompt shows neither.
+_prompt_set_status() {
+    local code=$1
+    _p_status=
+    [[ -n $_p_t0 ]] || return
+
+    _p_now_ms
+    local ms=$(( _p_now - _p_t0 ))
+    _p_t0=
+
+    if (( code != 0 )); then
+        _p_status+=" ${_P_RED}[failed, exit $code]"
+    fi
+    if (( ms >= _P_SLOW_MS )); then
+        _p_status+=" ${_P_YELLOW}[$(_ms_as_s "$ms")]"
+    fi
+}
+
+# _p_title_seq: escape sequence that sets the window title
+_prompt_set_title() {
+    _p_title_seq=
+    case "$TERM" in linux|dumb) return ;; esac
+
+    local title
+    printf -v title '%s [%(%m/%d %H:%M:%S)T]' "$_p_path" -1
+    (( EUID == 0 )) && title="ADMIN: $title"
+    # OSC 0 (ESC ] 0 ; title BEL) sets the title
+    printf -v _p_title_seq '\001\e]0;%s\a\002' "$title"
 }
 
 _prompt_update() {
     local code=$?  # must be first
-
-    local p=$PWD
-    [[ $p == "$HOME" || $p == "$HOME"/* ]] && p="~${p#"$HOME"}"
-    # Replace control characters so a crafted folder or branch name can't
-    # inject terminal escape sequences into the prompt
-    _p_path=${p//[[:cntrl:]]/?}
-    _prompt_git_branch
-    _p_branch=${_p_branch//[[:cntrl:]]/?}
-
-    # _p_t0 is set by PS0 only when a command actually runs
-    _p_status=
-    if [[ -n $_p_t0 ]]; then
-        (( code != 0 )) && _p_status+=" ${_P_RED}[failed, exit $code]"
-        local dur=$(( ${EPOCHREALTIME//[!0-9]/} - _p_t0 ))
-        if (( dur >= 2000000 )); then
-            _p_status+=" ${_P_YELLOW}[$(( dur / 1000000 )).$(( dur % 1000000 / 100000 ))s]"
-        fi
-        _p_t0=
-    fi
-
-    printf -v _p_title '%s [%(%m/%d %H:%M:%S)T]' "$_p_path" -1
-    (( EUID == 0 )) && _p_title="ADMIN: $_p_title"
+    _prompt_set_path
+    _prompt_set_branch
+    _prompt_set_status "$code"
+    _prompt_set_title
 }
 
-# Record when each command starts. PS0 is expanded (in this shell) just before a
-# command runs; the zero-length substring keeps it from printing anything.
-# (Needs bash 5+ for EPOCHREALTIME; older bash just skips the failure/duration parts.)
+# ── Wiring ────────────────────────────────────────────────────────────────────
+# Record when each command starts. PS0 is expanded in this shell just before a
+# command runs; the arithmetic sets _p_t0, and taking a zero-length substring
+# keeps PS0 from printing anything. (Needs bash 5+ for EPOCHREALTIME; older bash
+# just skips the failure and duration parts.)
 if [[ -n $EPOCHREALTIME ]]; then
     _p_z=x
-    PS0='${_p_z:0:$((_p_t0=${EPOCHREALTIME//[!0-9]/},0))}'
+    PS0='${_p_z:0:$(( _p_t0 = ${EPOCHREALTIME//[!0-9]/} / 1000, 0 ))}'
 fi
 
-# user@host: bold purple (#63F), bold red as root
-if (( EUID == 0 )); then _p_who='1;91' _p_char='#'; else _p_who='1;38;5;99' _p_char='>'; fi
-PS1=
-case "$TERM" in
-    linux|dumb) ;;
-    *) PS1+='\[\e]0;${_p_title}\a\]' ;;  # window title
-esac
-PS1+='\[\e[90m\][\t] '
-PS1+="\[\e[${_p_who}m\]\u@\h "
-PS1+='\[\e[0;1;38;5;85m\]${_p_path}'  # bold mint (#3F9)
-PS1+='\[\e[0;95m\]${_p_branch:+ $_p_branch}'
-PS1+='${_p_status}\[\e[0m\]\n'
-PS1+="${_p_char} "
-unset _p_who _p_char
+if (( EUID == 0 )); then
+    _p_who=$_P_BOLD_RED _p_char='#'
+else
+    _p_who=$_P_PURPLE _p_char='>'
+fi
 
-# Run _prompt_update first so it sees the command's exit status
+# _ps1_add <color variable> <text>: append text to PS1 in a color.
+# Single-quote <text> so its variables expand each time the prompt is shown.
+_ps1_add() { PS1+="\${$1}$2"; }
+
+PS1=''
+_ps1_add _P_NONE    '${_p_title_seq}' # Window title
+_ps1_add _P_GRAY    '[\t] '           # Time
+_ps1_add _p_who     '\u@\h '          # User and host
+_ps1_add _P_MINT    '${_p_path}'      # Current path
+_ps1_add _P_MAGENTA '${_p_branch:+ $_p_branch}'  # Git branch
+_ps1_add _P_NONE    '${_p_status}'    # Command status
+_ps1_add _P_RESET   '\n'              # Newline
+_ps1_add _P_NONE    '${_p_char} '     # Prompt char
+
+# Run _prompt_update first, so it sees the last command's exit status
 if [[ "$(declare -p PROMPT_COMMAND 2> /dev/null)" == "declare -a"* ]]; then
-    [[ " ${PROMPT_COMMAND[*]} " == *" _prompt_update "* ]] || PROMPT_COMMAND=(_prompt_update "${PROMPT_COMMAND[@]}")
+    if [[ " ${PROMPT_COMMAND[*]} " != *" _prompt_update "* ]]; then
+        PROMPT_COMMAND=(_prompt_update "${PROMPT_COMMAND[@]}")
+    fi
 else
     case ";${PROMPT_COMMAND:-};" in
         *";_prompt_update;"*) ;;
