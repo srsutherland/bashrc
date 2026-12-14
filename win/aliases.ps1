@@ -18,7 +18,8 @@ function la    { Get-ChildItem -Force @args | Format-Wide -AutoSize }   # ls -A
 function ll    { Get-ChildItem -Force @args }                           # ls -AlF
 function l.    {                                                        # dotfiles + Hidden
     Get-ChildItem -Force @args | Where-Object { 
-        $_.Name -like '.*' -or $_.Attributes -band [IO.FileAttributes]::Hidden 
+        $_.Name -like '.*' -or
+        $_.Attributes -band [IO.FileAttributes]::Hidden 
     }
 }
 function ld    { Get-ChildItem -Directory @args }                       # dirs only
@@ -43,6 +44,18 @@ function mkd([Parameter(Mandatory)][string]$Path) {
 
 Set-Alias -Name pu -Value Push-Location
 Set-Alias -Name po -Value Pop-Location
+
+# ---------------------------------------------------------------------------
+# Linux habits: print the PowerShell equivalent, then run it
+# ---------------------------------------------------------------------------
+function head([Parameter(Mandatory)][string]$Path, [Alias('n')][int]$Lines = 10) {
+    Write-Host "Get-Content $Path -TotalCount $Lines" -ForegroundColor DarkGray
+    Get-Content -LiteralPath $Path -TotalCount $Lines
+}
+function tail([Parameter(Mandatory)][string]$Path, [Alias('n')][int]$Lines = 10) {
+    Write-Host "Get-Content $Path -Tail $Lines" -ForegroundColor DarkGray
+    Get-Content -LiteralPath $Path -Tail $Lines
+}
 
 # ---------------------------------------------------------------------------
 # Git
