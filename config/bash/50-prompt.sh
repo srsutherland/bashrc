@@ -1,5 +1,5 @@
-# 50-prompt.sh: two-line prompt matching win/profile.ps1
-#   [HH:MM:SS] user@host ~/path branch [failed, exit 1] [3.2s]
+# 50-prompt.sh: two-line prompt
+#   [HH:MM:SS] user@host ~/path (branch) [failed, exit 1] [3.2s]
 #   >                                  ('#' as root)
 # The failure and duration parts appear once per command, not on an empty Enter.
 # The window title shows "~/path [MM/DD HH:MM:SS]" ("ADMIN: ..." as root).
@@ -29,8 +29,11 @@ _P_NONE=''  # no color: for parts that set their own color, or none
 # replaced, so a crafted folder or branch name can't inject terminal escapes
 _p_no_ctrl() { printf -v "$1" '%s' "${2//[[:cntrl:]]/?}"; }
 
-# Format milliseconds as seconds with one decimal: 3240 -> 3.2s
-_ms_as_s() { printf '%d.%ds' $(( $1 / 1000 )) $(( $1 % 1000 / 100 )); }
+# Format milliseconds as seconds, rounded to one decimal
+_ms_as_s() {
+    local tenths=$(( ($1 + 50) / 100 ))
+    printf '%d.%ds' $(( tenths / 10 )) $(( tenths % 10 ))
+}
 
 # Current time in milliseconds (EPOCHREALTIME is seconds.microseconds)
 _p_now_ms() { _p_now=$(( ${EPOCHREALTIME//[!0-9]/} / 1000 )); }
@@ -139,7 +142,7 @@ _ps1_add _P_NONE    '${_p_title_seq}' # Window title
 _ps1_add _P_GRAY    '[\t] '           # Time
 _ps1_add _p_who     '\u@\h '          # User and host
 _ps1_add _P_MINT    '${_p_path}'      # Current path
-_ps1_add _P_MAGENTA '${_p_branch:+ $_p_branch}'  # Git branch
+_ps1_add _P_MAGENTA '${_p_branch:+ ($_p_branch)}'  # Git branch
 _ps1_add _P_NONE    '${_p_status}'    # Command status
 _ps1_add _P_RESET   '\n'              # Newline
 _ps1_add _P_NONE    '${_p_char} '     # Prompt char
