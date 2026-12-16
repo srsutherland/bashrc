@@ -1,0 +1,27 @@
+{
+    // Extensions installed by dependency are left out:
+    // ms-python.python pulls in debugpy, vscode-pylance and vscode-python-envs.
+    "recommendations": [
+        // AI
+        "anthropic.claude-code",
+        // "continue.continue", OBE
+
+        // Python
+        "ms-python.python",
+
+        // C/C++
+        "ms-vscode.cpptools",
+        "twxs.cmake",
+
+        // Web
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "vue.volar",
+        "ms-edgedevtools.vscode-edge-devtools",
+
+        // Other languages / tools
+        "ms-vscode.powershell",
+        "tamasfe.even-better-toml",
+        "github.vscode-github-actions"
+    ]
+}

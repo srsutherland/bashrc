@@ -1,0 +1,14 @@
+{
+    // The VS Code config in config/vscode/ lives outside VS Code's own folders,
+    // so point it at VS Code's built-in schemas for completion and validation.
+    "json.schemas": [
+        {
+            "fileMatch": ["/config/vscode/settings.json"],
+            "url": "vscode://schemas/settings/user"
+        },
+        {
+            "fileMatch": ["/config/vscode/extensions.json"],
+            "url": "vscode://schemas/extensions"
+        }
+    ]
+}

@@ -1,0 +1,14 @@
+{
+    "git.suggestSmartCommit": false,
+    "git.autofetch": true,
+    "git.confirmSync": false,
+    "git.blame.editorDecoration.enabled": true,
+    "security.workspace.trust.untrustedFiles": "open",
+    // Hide onboarding
+    "terminal.integrated.initialHint": false,
+    "claudeCode.hideOnboarding": true,
+    // Put the project name first in the window title
+    "window.title": "${dirty}${rootName}${separator}${activeEditorShort}${separator}${profileName}${separator}${appName}",
+    // Claude Code settings
+    "claudeCode.preferredLocation": "panel",
+}
